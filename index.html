@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LINE 新聞貼文編輯器 | 專業版</title>
+    <!-- Google Fonts: Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f3f4f6;
+            /* Make UI text smoother */
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        
+        /* Custom Scrollbar for the sidebar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #c1c1c1; 
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8; 
+        }
+
+        /* Canvas Container to handle responsiveness */
+        .canvas-container {
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            border-radius: 8px;
+            overflow: hidden;
+            font-variant-numeric: tabular-nums;
+            cursor: grab; /* Indicate draggable */
+        }
+        .canvas-container:active {
+            cursor: grabbing;
+        }
+        
+        input[type="range"] {
+            accent-color: #10B981; /* Tailwind Green-500 */
+        }
+
+        .section-card {
+            transition: all 0.2s;
+        }
+        .section-card:focus-within {
+            border-color: #10B981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+        }
+        
+        /* Tooltip for canvas instructions */
+        .canvas-tooltip {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .canvas-container:hover + .canvas-tooltip,
+        .canvas-container:active + .canvas-tooltip {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- Left Side: Preview Area -->
+    <div class="w-full md:w-1/2 lg:w-3/5 h-full bg-gray-200 flex flex-col items-center justify-center p-4 relative">
+        <div class="mb-4 text-gray-600 font-bold text-lg flex items-center gap-2">
+            <i class="fa-solid fa-eye"></i> 即時預覽 (1040x1040)
+        </div>
+        
+        <!-- Canvas Wrapper for scaling -->
+        <div class="relative w-full max-w-[600px] aspect-square canvas-container bg-white">
+            <canvas id="mainCanvas" width="1040" height="1040" class="w-full h-full object-contain"></canvas>
+        </div>
+        <!-- Tooltip -->
+        <div class="canvas-tooltip">
+            <i class="fa-solid fa-hand-pointer"></i> 拖曳可移動圖片 · 滾輪可縮放
+        </div>
+
+        <div class="mt-6 flex gap-4">
+            <button onclick="downloadImage()" class="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-full font-bold shadow-lg transition transform hover:-translate-y-1 flex items-center gap-2 text-lg">
+                <i class="fa-solid fa-download"></i> 下載圖片
+            </button>
+        </div>
+        
+        <div class="absolute bottom-4 text-gray-400 text-sm">
+            字體載入狀態: <span id="fontStatus">檢查中...</span>
+        </div>
+    </div>
+
+    <!-- Right Side: Controls -->
+    <div class="w-full md:w-1/2 lg:w-2/5 h-full bg-white border-l border-gray-200 flex flex-col shadow-xl z-10">
+        <!-- Header -->
+        <div class="p-5 border-b border-gray-100 bg-white z-20">
+            <h1 class="text-2xl font-black text-gray-800 tracking-tight mb-1">
+                <i class="fa-brands fa-line text-green-500"></i> LINE 新聞編輯器
+            </h1>
+            <p class="text-sm text-gray-500">全端設計工程師專用工具</p>
+        </div>
+
+        <!-- Scrollable Content -->
+        <div class="flex-1 overflow-y-auto p-5 custom-scrollbar space-y-6" id="controlPanel">
+            
+            <!-- Global Actions -->
+            <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                <h3 class="font-bold text-blue-800 mb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-magic-wand-sparkles"></i> 快速動作
+                </h3>
+                <div class="flex gap-2">
+                    <button onclick="autoFillDemo()" class="flex-1 bg-white border border-blue-200 text-blue-600 hover:bg-blue-100 py-2 rounded-lg text-sm font-medium transition">
+                        ✨ 模擬網址帶入 (Demo)
+                    </button>
+                    <button onclick="resetCanvas()" class="px-4 bg-white border border-red-200 text-red-500 hover:bg-red-50 py-2 rounded-lg text-sm font-medium transition">
+                        重置
+                    </button>
+                </div>
+            </div>
+
+            <!-- Section 1: Main Hero -->
+            <div class="section-card bg-white border-2 border-gray-100 rounded-xl p-4">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold text-gray-800 border-l-4 border-green-500 pl-2">主視覺 (Top 50%)</h2>
+                    <span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500">Item 1</span>
+                </div>
+
+                <div class="space-y-4">
+                    <!-- URL Input (Visual only for this demo) -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">來源網址</label>
+                        <input type="text" placeholder="https://..." class="w-full bg-gray-50 border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-green-500 transition">
+                    </div>
+
+                    <!-- Image Upload -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">封面圖片</label>
+                        <div class="flex gap-2 items-center">
+                            <label class="cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-2 rounded text-sm transition flex-1 text-center">
+                                <i class="fa-solid fa-upload"></i> 上傳圖片
+                                <input type="file" class="hidden" accept="image/*" onchange="handleImageUpload(event, 0)">
+                            </label>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-1"><i class="fa-solid fa-arrows-up-down-left-right"></i> 可在左側預覽區拖曳移動、滾輪縮放</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                         <!-- Brightness -->
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <label class="text-xs font-semibold text-gray-500">圖片亮度</label>
+                                <span class="text-xs text-gray-400" id="val-bright-0">100%</span>
+                            </div>
+                            <input type="range" min="30" max="150" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" oninput="updateConfig(0, 'brightness', this.value)">
+                        </div>
+                        <!-- Zoom Scale -->
+                        <div>
+                             <div class="flex justify-between mb-1">
+                                <label class="text-xs font-semibold text-gray-500">縮放比例</label>
+                                <span class="text-xs text-gray-400" id="val-scale-0">1.0x</span>
+                            </div>
+                            <input type="range" min="0.5" max="3" step="0.1" value="1" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" oninput="updateConfig(0, 'scale', this.value)">
+                        </div>
+                    </div>
+
+                    <!-- Title Text -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">標題文字</label>
+                        <textarea rows="2" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-green-500 focus:ring-1 focus:ring-green-500 outline-none" oninput="updateConfig(0, 'title', this.value)">南韓近期更新電子入境卡？台灣改中國台灣？非近期才更新</textarea>
+                    </div>
+
+                    <!-- Style Controls -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">字體大小</label>
+                            <input type="number" value="65" class="w-full border border-gray-300 rounded px-2 py-1 text-sm" oninput="updateConfig(0, 'fontSize', this.value)">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">文字顏色</label>
+                            <div class="flex items-center gap-2">
+                                <input type="color" value="#FFFFFF" class="w-8 h-8 rounded cursor-pointer border-0" oninput="updateConfig(0, 'color', this.value)">
+                                <span class="text-xs text-gray-400">HEX</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 2: Middle Row -->
+            <div class="section-card bg-white border-2 border-gray-100 rounded-xl p-4">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold text-gray-800 border-l-4 border-green-500 pl-2">次要新聞 (Middle 25%)</h2>
+                    <span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500">Item 2</span>
+                </div>
+
+                <div class="space-y-4">
+                    <!-- Image & Brightness Row -->
+                    <div class="flex gap-3">
+                        <div class="flex-1">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">縮圖</label>
+                            <label class="cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-2 rounded text-sm transition block text-center truncate">
+                                <i class="fa-solid fa-image"></i> 選擇
+                                <input type="file" class="hidden" accept="image/*" onchange="handleImageUpload(event, 1)">
+                            </label>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">亮度: <span id="val-bright-1">100%</span></label>
+                            <input type="range" min="30" max="150" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-2" oninput="updateConfig(1, 'brightness', this.value)">
+                        </div>
+                    </div>
+
+                    <!-- Title -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">標題 (橘色)</label>
+                        <input type="text" class="w-full border border-gray-300 rounded px-3 py-2 text-sm font-bold text-orange-600 focus:border-green-500 outline-none" value="台灣出手真狠？全球供應鏈重新洗牌？" oninput="updateConfig(1, 'title', this.value)">
+                        <div class="mt-1 flex gap-2 items-center">
+                             <input type="number" value="53" class="w-16 border border-gray-200 rounded px-1 text-xs" oninput="updateConfig(1, 'titleSize', this.value)">
+                             <input type="color" value="#F26F18" class="w-6 h-6 border-0 p-0" oninput="updateConfig(1, 'titleColor', this.value)">
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">描述 (黑色)</label>
+                        <textarea rows="2" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-green-500 outline-none" oninput="updateConfig(1, 'desc', this.value)">當心不具可信度的內容農場頻道</textarea>
+                        <div class="mt-1 flex gap-2 items-center">
+                             <input type="number" value="43" class="w-16 border border-gray-200 rounded px-1 text-xs" oninput="updateConfig(1, 'descSize', this.value)">
+                             <input type="color" value="#333333" class="w-6 h-6 border-0 p-0" oninput="updateConfig(1, 'descColor', this.value)">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 3: Bottom Row -->
+            <div class="section-card bg-white border-2 border-gray-100 rounded-xl p-4">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold text-gray-800 border-l-4 border-green-500 pl-2">底部新聞 (Bottom 25%)</h2>
+                    <span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500">Item 3</span>
+                </div>
+
+                <div class="space-y-4">
+                    <!-- Image & Brightness Row -->
+                    <div class="flex gap-3">
+                        <div class="flex-1">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">縮圖</label>
+                            <label class="cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-2 rounded text-sm transition block text-center truncate">
+                                <i class="fa-solid fa-image"></i> 選擇
+                                <input type="file" class="hidden" accept="image/*" onchange="handleImageUpload(event, 2)">
+                            </label>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">亮度: <span id="val-bright-2">100%</span></label>
+                            <input type="range" min="30" max="150" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-2" oninput="updateConfig(2, 'brightness', this.value)">
+                        </div>
+                    </div>
+
+                    <!-- Title -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">標題 (橘色)</label>
+                        <input type="text" class="w-full border border-gray-300 rounded px-3 py-2 text-sm font-bold text-orange-600 focus:border-green-500 outline-none" value="台灣出手真狠？全球供應鏈重新洗牌？" oninput="updateConfig(2, 'title', this.value)">
+                        <div class="mt-1 flex gap-2 items-center">
+                             <input type="number" value="53" class="w-16 border border-gray-200 rounded px-1 text-xs" oninput="updateConfig(2, 'titleSize', this.value)">
+                             <input type="color" value="#F26F18" class="w-6 h-6 border-0 p-0" oninput="updateConfig(2, 'titleColor', this.value)">
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">描述 (黑色)</label>
+                        <textarea rows="2" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-green-500 outline-none" oninput="updateConfig(2, 'desc', this.value)">當心不具可信度的內容農場頻道</textarea>
+                         <div class="mt-1 flex gap-2 items-center">
+                             <input type="number" value="43" class="w-16 border border-gray-200 rounded px-1 text-xs" oninput="updateConfig(2, 'descSize', this.value)">
+                             <input type="color" value="#333333" class="w-6 h-6 border-0 p-0" oninput="updateConfig(2, 'descColor', this.value)">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="h-10"></div> <!-- Spacer -->
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- State Management ---
+        const CANVAS_SIZE = 1040;
+        const PADDING = 20; // General padding inside cells
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const fontStatusEl = document.getElementById('fontStatus');
+
+        // Initial Data
+        let data = [
+            {
+                type: 'hero',
+                img: null, // Image Object
+                imgSrc: 'https://images.unsplash.com/photo-1607532941433-304659e8198a?q=80&w=2678&auto=format&fit=crop', // Default placeholder
+                brightness: 100,
+                scale: 1.0,  // New: Zoom level
+                panX: 0,     // New: Horizontal offset
+                panY: 0,     // New: Vertical offset
+                title: '南韓近期更新電子入境卡？台灣改中國台灣？非近期才更新',
+                fontSize: 65, // Changed to 65px
+                color: '#FFFFFF', // Changed back to White
+                rect: { x: 0, y: 0, w: 1040, h: 520 }
+            },
+            {
+                type: 'list',
+                img: null,
+                imgSrc: 'https://images.unsplash.com/photo-1576086213369-97a306d36557?q=80&w=2680&auto=format&fit=crop',
+                brightness: 100,
+                title: '台灣出手真狠？全球供應鏈重新洗牌？',
+                titleSize: 53,
+                titleColor: '#F26F18',
+                desc: '當心不具可信度的內容農場頻道',
+                descSize: 43,
+                descColor: '#333333',
+                rect: { x: 0, y: 520, w: 1040, h: 260 }
+            },
+            {
+                type: 'list',
+                img: null,
+                imgSrc: 'https://images.unsplash.com/photo-1498557850523-fd3d118b962e?q=80&w=2669&auto=format&fit=crop',
+                brightness: 100,
+                title: '台灣出手真狠？全球供應鏈重新洗牌？',
+                titleSize: 53,
+                titleColor: '#F26F18',
+                desc: '當心不具可信度的內容農場頻道',
+                descSize: 43,
+                descColor: '#333333',
+                rect: { x: 0, y: 780, w: 1040, h: 260 }
+            }
+        ];
+
+        // --- Dragging State ---
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+
+        // --- Initialization ---
+        window.onload = async () => {
+            // Load Font
+            await loadFont();
+            // Load initial images
+            await Promise.all(data.map((item, index) => loadImage(item.imgSrc, index)));
+            // Setup Event Listeners
+            setupCanvasEvents();
+            // Initial Draw
+            draw();
+        };
+
+        async function loadFont() {
+            fontStatusEl.textContent = "載入中...";
+            fontStatusEl.className = "text-yellow-600 font-bold";
+            try {
+                await document.fonts.ready;
+                // Double check Noto Sans TC is available
+                if(document.fonts.check("12px 'Noto Sans TC'")) {
+                    fontStatusEl.textContent = "Noto Sans TC 已就緒";
+                    fontStatusEl.className = "text-green-600 font-bold";
+                } else {
+                    fontStatusEl.textContent = "使用系統字體 (網路字體載入慢)";
+                }
+            } catch (e) {
+                console.error(e);
+                fontStatusEl.textContent = "字體載入失敗";
+            }
+            draw();
+        }
+
+        // --- Event Listeners for Drag & Zoom ---
+        function setupCanvasEvents() {
+            // Mouse Events
+            canvas.addEventListener('mousedown', startDrag);
+            canvas.addEventListener('mousemove', drag);
+            canvas.addEventListener('mouseup', endDrag);
+            canvas.addEventListener('mouseleave', endDrag);
+            // Touch Events (basic support)
+            canvas.addEventListener('touchstart', (e) => startDrag(e.touches[0]));
+            canvas.addEventListener('touchmove', (e) => { e.preventDefault(); drag(e.touches[0]); });
+            canvas.addEventListener('touchend', endDrag);
+
+            // Wheel Zoom
+            canvas.addEventListener('wheel', handleWheel, { passive: false });
+        }
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            // Calculate scale factor between CSS pixels and Canvas pixels
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            
+            return {
+                x: (e.clientX - rect.left) * scaleX,
+                y: (e.clientY - rect.top) * scaleY
+            };
+        }
+
+        function startDrag(e) {
+            const pos = getMousePos(e);
+            // Only allow dragging in the Hero section (top 50%)
+            if (pos.y < data[0].rect.h) {
+                isDragging = true;
+                startX = pos.x;
+                startY = pos.y;
+            }
+        }
+
+        function drag(e) {
+            if (!isDragging) return;
+            const pos = getMousePos(e);
+            
+            const dx = pos.x - startX;
+            const dy = pos.y - startY;
+
+            // Update Pan
+            data[0].panX += dx;
+            data[0].panY += dy;
+
+            // Update Start position for next frame
+            startX = pos.x;
+            startY = pos.y;
+
+            draw();
+        }
+
+        function endDrag() {
+            isDragging = false;
+        }
+
+        function handleWheel(e) {
+             const pos = getMousePos(e);
+             // Only allow zooming in Hero section
+             if (pos.y < data[0].rect.h) {
+                e.preventDefault();
+                const zoomSpeed = 0.001;
+                const delta = -e.deltaY * zoomSpeed;
+                
+                let newScale = data[0].scale + delta;
+                // Clamp scale
+                newScale = Math.max(0.5, Math.min(newScale, 3.0));
+                
+                updateConfig(0, 'scale', newScale);
+                
+                // Sync Slider UI
+                const scaleSlider = document.querySelector('input[oninput*="updateConfig(0, \'scale\'"]');
+                if(scaleSlider) scaleSlider.value = newScale;
+             }
+        }
+
+        // --- Image Handling ---
+        function loadImage(src, index) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.crossOrigin = "Anonymous"; // Try to handle CORS for placeholders
+                img.onload = () => {
+                    data[index].img = img;
+                    resolve();
+                    draw();
+                };
+                img.onerror = () => {
+                    // Fallback if CORS fails or url breaks
+                    console.warn("Image failed to load:", src);
+                    resolve();
+                };
+                img.src = src;
+            });
+        }
+
+        function handleImageUpload(event, index) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    data[index].img = img;
+                    data[index].imgSrc = e.target.result; // Keep ref
+                    // Reset transform when new image is loaded
+                    if(index === 0) {
+                        data[0].scale = 1;
+                        data[0].panX = 0;
+                        data[0].panY = 0;
+                        // Sync slider
+                         const scaleSlider = document.querySelector('input[oninput*="updateConfig(0, \'scale\'"]');
+                        if(scaleSlider) scaleSlider.value = 1;
+                    }
+                    draw();
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // --- Configuration Updates ---
+        function updateConfig(index, key, value) {
+            // Numeric conversions
+            if (key === 'scale' || key === 'brightness' || key === 'fontSize' || key === 'titleSize' || key === 'descSize') {
+                value = parseFloat(value);
+            }
+
+            // Update Data
+            data[index][key] = value;
+            
+            // Update UI Labels
+            if(key === 'brightness') {
+                document.getElementById(`val-bright-${index}`).innerText = value + '%';
+            }
+            if(key === 'scale') {
+                document.getElementById(`val-scale-${index}`).innerText = value.toFixed(1) + 'x';
+            }
+
+            draw();
+        }
+
+        function autoFillDemo() {
+            // Simulator for "Generating" content from URLs
+            const demoData = [
+                {
+                    title: "奇蹟！他天天吃「這個」逆轉糖尿病，血糖回穩不用再打針",
+                    imgSrc: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?q=80&w=2670&auto=format&fit=crop"
+                },
+                {
+                    title: "睡前滑手機影響大！\n記憶力衰退風險增3倍",
+                    desc: "專家建議：睡前一小時遠離藍光",
+                    imgSrc: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=2670&auto=format&fit=crop"
+                },
+                {
+                    title: "別再喝這種水了！\n腎臟科醫師警告：超傷腎",
+                    desc: "含糖飲料是元兇，每天一杯恐洗腎",
+                    imgSrc: "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?q=80&w=2524&auto=format&fit=crop"
+                }
+            ];
+
+            // Update Input Fields visually
+            // (In a real React app we'd bind state, here we cheat a bit for vanilla JS speed)
+            const inputs = document.querySelectorAll('input, textarea');
+            // This is a rough way to update specific known inputs based on the HTML structure
+            // Hero
+            data[0].title = demoData[0].title;
+            // List 1
+            data[1].title = demoData[1].title;
+            data[1].desc = demoData[1].desc;
+            // List 2
+            data[2].title = demoData[2].title;
+            data[2].desc = demoData[2].desc;
+
+            // Trigger Image loads
+            loadImage(demoData[0].imgSrc, 0);
+            loadImage(demoData[1].imgSrc, 1);
+            loadImage(demoData[2].imgSrc, 2);
+
+            // Force refresh UI inputs (optional but good for UX)
+            // Simplified for this demo: just redrawing
+            alert("已模擬抓取 3 則熱門健康新聞資料！");
+            draw();
+        }
+
+        function resetCanvas() {
+            if(confirm('確定要重置所有內容嗎？')) {
+                location.reload();
+            }
+        }
+
+        // --- Core Drawing Logic ---
+        function draw() {
+            // Clear
+            ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+            // --- Enable High Quality Font Rendering ---
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            // Experimental, but helps in Chrome/Edge
+            if (ctx.textRendering) {
+                ctx.textRendering = 'optimizeLegibility';
+            }
+
+            // Draw Section 1 (Hero)
+            drawHero(data[0]);
+
+            // Draw Section 2 (Middle)
+            drawListItem(data[1], 1);
+
+            // Draw Section 3 (Bottom)
+            drawListItem(data[2], 2);
+
+            // Draw Dividers (Green Lines from reference)
+            ctx.strokeStyle = '#F26F18'; // Line color (Changed to Orange)
+            ctx.lineWidth = 2; // Thin line
+            
+            // Horizontal line between Hero and Item 2
+            ctx.beginPath();
+            ctx.moveTo(0, 520);
+            ctx.lineTo(1040, 520);
+            ctx.stroke();
+
+            // Horizontal line between Item 2 and Item 3
+            ctx.beginPath();
+            ctx.moveTo(0, 780);
+            ctx.lineTo(1040, 780);
+            ctx.stroke();
+            
+            // Outer Border (Green)
+            ctx.strokeStyle = '#F26F18'; // Changed to Orange
+            ctx.lineWidth = 4;
+            ctx.strokeRect(0, 0, 1040, 1040);
+        }
+
+        function drawHero(item) {
+            const { rect, img, brightness, title, fontSize, color, scale, panX, panY } = item;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(rect.x, rect.y, rect.w, rect.h);
+            ctx.clip();
+
+            // 1. Draw Image with Transform (Scale & Pan)
+            if (img) {
+                // Apply Brightness
+                ctx.filter = `brightness(${brightness}%)`;
+                
+                // Calculate "Cover" Dimensions first (Base Layout)
+                const imgRatio = img.width / img.height;
+                const winRatio = rect.w / rect.h;
+                let baseW, baseH, baseX, baseY;
+
+                if (imgRatio > winRatio) {
+                    baseH = rect.h;
+                    baseW = rect.h * imgRatio;
+                    baseX = (rect.w - baseW) / 2;
+                    baseY = 0;
+                } else {
+                    baseW = rect.w;
+                    baseH = rect.w / imgRatio;
+                    baseX = 0;
+                    baseY = (rect.h - baseH) / 2;
+                }
+
+                // Apply Zoom (Scale)
+                const finalW = baseW * scale;
+                const finalH = baseH * scale;
+
+                // Apply Pan (Offset from center)
+                // We start from the center of the calculated base position
+                const centerX = baseX + (baseW / 2);
+                const centerY = baseY + (baseH / 2);
+                
+                // Calculate top-left based on new size and pan
+                // The pan values are added directly. 
+                // Note: panX/panY accumulate drag deltas.
+                const finalX = centerX - (finalW / 2) + panX;
+                const finalY = centerY - (finalH / 2) + panY;
+
+                ctx.drawImage(img, finalX, finalY, finalW, finalH);
+                ctx.filter = 'none';
+            } else {
+                ctx.fillStyle = '#ccc';
+                ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+            }
+
+            // 2. Draw Gradient Overlay (Bottom up) to make text readable
+            // Color: #b95825 -> RGB(185, 88, 37)
+            const gradient = ctx.createLinearGradient(0, rect.h * 0.5, 0, rect.h);
+            gradient.addColorStop(0, 'rgba(0,0,0,0)');
+            gradient.addColorStop(0.7, 'rgba(185, 88, 37, 0.6)'); // #b95825 tint
+            gradient.addColorStop(1, 'rgba(185, 88, 37, 0.95)');  // Darker #b95825 at bottom
+            ctx.fillStyle = gradient;
+            ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+            // 3. Draw Text
+            ctx.font = `600 ${fontSize}px "Noto Sans TC"`; // Semi-Bold (Changed from 900)
+            ctx.fillStyle = color;
+            ctx.shadowColor = 'rgba(0,0,0,0.8)'; // Increased Shadow Opacity (0.5 -> 0.8)
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetX = 2;
+            ctx.shadowOffsetY = 2;
+            
+            // Text Wrapping
+            const textX = rect.x + 40; // Padding Left
+            const textBottom = rect.y + rect.h - 40; // Padding Bottom
+            const maxWidth = rect.w - 80;
+            
+            wrapTextBottomUp(ctx, title, textX, textBottom, maxWidth, parseFloat(fontSize) * 1.3);
+
+            ctx.restore();
+        }
+
+        function drawListItem(item, index) {
+            const { rect, img, brightness, title, titleSize, titleColor, desc, descSize, descColor } = item;
+
+            ctx.save();
+            
+            // Define areas
+            const imgW = 320; // Width of thumbnail
+            const imgH = 220; // Height of thumbnail
+            const imgX = rect.x + 30;
+            const imgY = rect.y + (rect.h - imgH) / 2;
+            
+            // 1. Draw Image (Rounded Rect)
+            drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 15); // Clip path
+            ctx.clip();
+            
+            if (img) {
+                ctx.filter = `brightness(${brightness}%)`;
+                drawImageCover(ctx, img, imgX, imgY, imgW, imgH);
+                ctx.filter = 'none';
+            } else {
+                ctx.fillStyle = '#eee';
+                ctx.fillRect(imgX, imgY, imgW, imgH);
+            }
+            ctx.restore(); // Remove clip
+
+            // 2. Text Area
+            const textX = imgX + imgW + 30;
+            const maxWidth = rect.w - textX - 40;
+
+            // Updated Layout Logic:
+            // Use 'top' baseline to precisely control distance from top grid line (rect.y)
+            ctx.textBaseline = 'top';
+            const textTopMargin = 20; // Changed to 20px
+            const textYStart = rect.y + textTopMargin;
+
+            // Draw Title
+            ctx.font = `700 ${titleSize}px "Noto Sans TC"`;
+            ctx.fillStyle = titleColor;
+            ctx.shadowColor = 'transparent'; // No shadow for list items
+            
+            // Use tighter line height for the list view
+            let lineCount = wrapText(ctx, title, textX, textYStart, maxWidth, parseFloat(titleSize) * 1.3);
+            
+            // Draw Description (Offset by title height)
+            const descY = textYStart + (lineCount * parseFloat(titleSize) * 1.3) + 10;
+            ctx.font = `500 ${descSize}px "Noto Sans TC"`; // Medium (Changed to 500)
+            ctx.fillStyle = descColor;
+            
+            wrapText(ctx, desc, textX, descY, maxWidth, parseFloat(descSize) * 1.3);
+            
+            // Restore baseline for other functions
+            ctx.textBaseline = 'alphabetic'; 
+            ctx.restore();
+        }
+
+        // --- Helper: Draw Image Object-Fit: Cover ---
+        function drawImageCover(ctx, img, x, y, w, h) {
+            const imgRatio = img.width / img.height;
+            const winRatio = w / h;
+            let sx, sy, sWidth, sHeight;
+
+            if (imgRatio > winRatio) {
+                sHeight = img.height;
+                sWidth = img.height * winRatio;
+                sx = (img.width - sWidth) / 2;
+                sy = 0;
+            } else {
+                sWidth = img.width;
+                sHeight = img.width / winRatio;
+                sx = 0;
+                sy = (img.height - sHeight) / 2;
+            }
+
+            ctx.drawImage(img, sx, sy, sWidth, sHeight, x, y, w, h);
+        }
+
+        // --- Helper: Text Wrapping ---
+        function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+            // Split by newline characters explicitly first
+            const paragraphs = text.split('\n');
+            let currentY = y;
+            let totalLines = 0;
+
+            paragraphs.forEach(paragraph => {
+                const words = paragraph.split(''); // Split characters for CJK
+                let line = '';
+                
+                for(let n = 0; n < words.length; n++) {
+                    let testLine = line + words[n];
+                    let metrics = ctx.measureText(testLine);
+                    let testWidth = metrics.width;
+                    
+                    if (testWidth > maxWidth && n > 0) {
+                        // Rounding coordinates for sharper text
+                        ctx.fillText(line, Math.round(x), Math.round(currentY));
+                        line = words[n];
+                        currentY += lineHeight;
+                        totalLines++;
+                    } else {
+                        line = testLine;
+                    }
+                }
+                // Rounding coordinates
+                ctx.fillText(line, Math.round(x), Math.round(currentY));
+                currentY += lineHeight;
+                totalLines++;
+            });
+            return totalLines;
+        }
+
+        // Special wrapper for Hero that draws from bottom up
+        function wrapTextBottomUp(ctx, text, x, bottomY, maxWidth, lineHeight) {
+            const words = text.split('');
+            let lines = [];
+            let line = '';
+            
+            // Calculate lines
+            for(let n = 0; n < words.length; n++) {
+                let testLine = line + words[n];
+                let metrics = ctx.measureText(testLine);
+                let testWidth = metrics.width;
+                if (testWidth > maxWidth && n > 0) {
+                    lines.push(line);
+                    line = words[n];
+                } else {
+                    line = testLine;
+                }
+            }
+            lines.push(line);
+
+            // Draw lines reversed
+            let startY = bottomY - ((lines.length - 1) * lineHeight);
+            lines.forEach((l, i) => {
+                // Rounding coordinates
+                ctx.fillText(l, Math.round(x), Math.round(startY + (i * lineHeight)));
+            });
+        }
+
+        // --- Helper: Rounded Rect ---
+        function drawRoundedRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        // --- Download ---
+        function downloadImage() {
+            const link = document.createElement('a');
+            link.download = `LINE_News_Cover_${new Date().getTime()}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+
+    </script>
+</body>
+</html>
